@@ -606,13 +606,15 @@ jobs:
           cat SHA256SUMS
           echo "sums=$(jq -cRn '[inputs | capture("^(?<sum>[0-9a-f]{64}) [ *](?<name>.+)$") | {(.name): .sum}] | add' < SHA256SUMS)" >> "$GITHUB_OUTPUT"
 
-      # What Homebrew, WinGet and the AUR are told of the release, written from its sums: kept beside the assets, so a
-      # dry run shows what would be sent.
+      # What Homebrew, WinGet, the AUR and the flake are told of the release, written from its sums: kept beside the
+      # assets, so a dry run shows what would be sent.
       - name: The package managers' files
         run: |
           tools/package-managers.sh "$VERSION" release/assets/SHA256SUMS release/packages
           ruby -c release/packages/homebrew/passenger-ide.rb
-          cat release/packages/homebrew/passenger-ide.rb release/packages/winget/*.yaml release/packages/aur/PKGBUILD
+          jq -e . release/packages/nix/sources.json > /dev/null
+          cat release/packages/homebrew/passenger-ide.rb release/packages/winget/*.yaml release/packages/aur/PKGBUILD \
+            release/packages/nix/sources.json
 
       # The version's own notes (docs/release-notes), in English, else the commits since the last release; a release
       # published with notes still the stand-in, or not yet in each language Passenger carries, fails here.
@@ -634,7 +636,7 @@ jobs:
           compression-level: 0
           retention-days: ${{ needs.version.outputs.publish == 'true' && 1 || 7 }}
 
-  # The only job that can write to the repository, and only for a tag's release.
+  # With the flake's job below, the only jobs that can write to the repository, and only for a tag's release.
   release:
     name: Publish
     needs: [version, assets]
@@ -657,6 +659,63 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
           VERSION: ${{ needs.version.outputs.version }}
         run: gh release create "$TAG" release/assets/* --verify-tag --title "Passenger $VERSION" --notes-file release/notes.md
+
+  # The flake's nix/sources.json moved to the published release, as a pull request to the default branch from nix-VERSION
+  # (the tag's own commit can't hold its sums). The workflow's token writes the branch; PACKAGES_GITHUB_TOKEN's account
+  # opens the request where the secret is set, else the workflow's token, which needs the repository's settings to let
+  # Actions open pull requests. Run again, it changes nothing that already holds the release's sums.
+  nix:
+    name: Nix flake
+    needs: [version, release]
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.version.outputs.version }}
+      PACKAGES_GITHUB_TOKEN: ${{ secrets.PACKAGES_GITHUB_TOKEN }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Passenger-${{ needs.version.outputs.version }}
+          path: release
+
+      - name: nix/sources.json
+        run: |
+          file=nix/sources.json
+          written=release/packages/nix/sources.json
+          branch=nix-$VERSION
+          base=$(gh api "repos/$GH_REPO" --jq .default_branch)
+          # The file's blob id on a branch, empty where the branch or the file is not there.
+          held() {
+            gh api "repos/$GH_REPO/contents/$file?ref=$1" --jq .sha 2> /dev/null || true
+          }
+          same() {
+            gh api "repos/$GH_REPO/contents/$file?ref=$1" --jq .content 2> /dev/null | base64 -d | cmp -s - "$written"
+          }
+          if same "$base"; then
+            echo "::notice title=Nix::$base's $file names $VERSION already"
+            exit 0
+          fi
+          if ! gh api "repos/$GH_REPO/git/ref/heads/$branch" --silent 2> /dev/null; then
+            gh api "repos/$GH_REPO/git/refs" -f "ref=refs/heads/$branch" \
+              -f "sha=$(gh api "repos/$GH_REPO/git/ref/heads/$base" --jq .object.sha)" --silent
+          fi
+          if ! same "$branch"; then
+            sha=$(held "$branch")
+            gh api -X PUT "repos/$GH_REPO/contents/$file" -f "branch=$branch" -f "message=Nix: Passenger $VERSION" \
+              -f "content=$(base64 -w0 < "$written")" ${sha:+-f "sha=$sha"} --silent
+          fi
+          request=$(gh pr list --head "$branch" --state open --json url --jq '.[0].url // empty')
+          if [ -z "$request" ]; then
+            request=$(GH_TOKEN=${PACKAGES_GITHUB_TOKEN:-$GH_TOKEN} gh pr create --base "$base" --head "$branch" --title "Nix: Passenger $VERSION" \
+              --body "nix/sources.json written by the release workflow from v$VERSION's SHA256SUMS (tools/package-managers.sh).")
+          fi
+          echo "::notice title=Nix::$request"
 
   # The published release told to each system's package manager, its files written again from the assets job's sums as
   # the dry run showed them, each passed over while its secret is missing: WinGet's manifests, and Homebrew's cask until

@@ -1,0 +1,13 @@
+{
+  "version": "0.5.7",
+  "x86_64-linux": {
+    "rid": "linux-x64",
+    "app": "8ef94f3d16d13cc84addad39505ce9104cb393a518d9d5925ba86e9a69441f9d",
+    "duckdb": "c35a032f789582ec8241be616cb26b3dfc511a5e7bacb2d6615ce146f9a91ffc"
+  },
+  "aarch64-linux": {
+    "rid": "linux-arm64",
+    "app": "777528e035c0c8e14a1c4a2b1e326b491ff31646453d4b16118d4d04c188fed9",
+    "duckdb": "d1c1e89826349420728a4a1b34f63e09d5fc7f1bdc7da6f0d48a7fe1f70b78e2"
+  }
+}
