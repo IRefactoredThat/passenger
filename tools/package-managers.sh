@@ -1,10 +1,11 @@
 #!/bin/sh
 # What each system's package manager is told of a release: `tools/package-managers.sh VERSION SHA256SUMS OUT` writes
-# Homebrew's cask (OUT/homebrew/passenger-ide.rb), WinGet's manifests (OUT/winget/) and the AUR's recipe
-# (OUT/aur/PKGBUILD and .SRCINFO) for the release's own files, by the names and sums the release carries: nothing is
-# built again. Homebrew's and WinGet's install the disk image and the installer, so that copy updates itself; the AUR's
-# is pacman's, its app/package-manager naming what updates it. The release workflow publishes them (tools/package-pr.sh,
-# the AUR by git); Homebrew's autobump follows each release through the cask's livecheck once its tap has the cask.
+# Homebrew's cask (OUT/homebrew/passenger-ide.rb), WinGet's manifests (OUT/winget/), the AUR's recipe (OUT/aur/PKGBUILD
+# and .SRCINFO) and the flake's sources (OUT/nix/sources.json) for the release's own files, by the names and sums the
+# release carries: nothing is built again. Homebrew's and WinGet's install the disk image and the installer, so that copy
+# updates itself; the AUR's and Nix's name in app/package-manager what updates them. The release workflow publishes them
+# (tools/package-pr.sh, the AUR by git, nix/sources.json by a pull request here); Homebrew's autobump follows each
+# release through the cask's livecheck once its tap has the cask.
 set -eu
 . "$(dirname "$0")/release-common.sh"
 [ $# = 3 ] || fail "usage: package-managers.sh VERSION SHA256SUMS OUT"
@@ -39,9 +40,11 @@ windows_x64=$(sum_of Passenger-windows-x64.exe)
 windows_arm64=$(sum_of Passenger-windows-arm64.exe)
 linux_x64=$(sum_of Passenger-linux-x64.tar.gz)
 linux_arm64=$(sum_of Passenger-linux-arm64.tar.gz)
+linux_x64_duckdb=$(sum_of Passenger-duckdb-linux-x64.tar.gz)
+linux_arm64_duckdb=$(sum_of Passenger-duckdb-linux-arm64.tar.gz)
 
-rm -rf "$out/homebrew" "$out/winget" "$out/aur"
-mkdir -p "$out/homebrew" "$out/winget" "$out/aur"
+rm -rf "$out/homebrew" "$out/winget" "$out/aur" "$out/nix"
+mkdir -p "$out/homebrew" "$out/winget" "$out/aur" "$out/nix"
 
 # Homebrew's `passenger` is Phusion Passenger, so the cask is passenger-ide; macOS 13 is the app's LSMinimumSystemVersion.
 cat > "$out/homebrew/passenger-ide.rb" << END
@@ -202,6 +205,23 @@ END
     echo
     echo "pkgname = $name"
 } > "$out/aur/.SRCINFO"
+
+# What nix/package.nix fetches: each system's archive and DuckDB's engine carried beside it.
+cat > "$out/nix/sources.json" << END
+{
+  "version": "$version",
+  "x86_64-linux": {
+    "rid": "linux-x64",
+    "app": "$linux_x64",
+    "duckdb": "$linux_x64_duckdb"
+  },
+  "aarch64-linux": {
+    "rid": "linux-arm64",
+    "app": "$linux_arm64",
+    "duckdb": "$linux_arm64_duckdb"
+  }
+}
+END
 
 # A recipe bash can't read fails here, not at the AUR.
 bash -n "$out/aur/PKGBUILD" || fail "the PKGBUILD written is not bash"

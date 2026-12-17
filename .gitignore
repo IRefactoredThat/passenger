@@ -31,3 +31,7 @@ Thumbs.db
 
 # Python writes compiled modules beside a tool imported by another (theme-pictures.py takes themes.py).
 __pycache__/
+
+# What nix build leaves: a link to its result in the store.
+/result
+/result-*
