@@ -2,7 +2,7 @@
 # built again, its ELF files patched to find their libraries in the store. DuckDB's engine, which a release downloads the
 # first time a DuckDB connection opens, is carried beside the app, where Passenger loads it from first. The copy names Nix
 # as what updates it (app/package-manager), so it never offers an update of its own. nix/sources.json names the release
-# and its sums; nix/update.sh writes it.
+# and its sums; tools/package-managers.sh writes it.
 {
   lib,
   stdenv,
@@ -37,6 +37,14 @@
   libsoup_3,
   webkitgtk_4_1,
   withHtmlPreview ? true,
+  # The .NET SDK Passenger takes where the person names none: a nixpkgs dotnet-sdk, dotnetCorePackages.combinePackages of
+  # several, or an installation of one's own with workloads in it, its dotnet at its top or under share/dotnet; null
+  # leaves it to their own, on the PATH or DOTNET_ROOT. Never named dotnet-sdk: callPackage would fill that with nixpkgs'
+  # own default SDK, whatever the default here says.
+  dotnetSdk ? null,
+  # Variables Passenger and what it runs take where the login shell sets none (ANDROID_HOME and JAVA_HOME for the Android
+  # workload, say).
+  environment ? { },
   # What the copy says updates it, in Passenger's About and where it would offer an update.
   packageManager ? "Nix",
 }:
@@ -48,6 +56,25 @@ let
   source = sources.${system} or (throw "Passenger's releases carry no Linux archive for ${system}");
   files = "https://github.com/Zaneris/passenger/releases/download/v${version}";
   app = "io.github.zaneris.passenger";
+
+  # Set only where unset: the login shell's variables replace those Passenger starts with (its PATH too), but one the shell
+  # doesn't set is kept. DOTNET_ROOT names the SDK's installation, the folder of its dotnet, which Passenger looks at
+  # before the PATH: share/dotnet in a nixpkgs SDK, the top of one built whole.
+  dotnetRoot = lib.optionalString (dotnetSdk != null) ''
+    if [ -x ${dotnetSdk}/share/dotnet/dotnet ]; then
+      wrapperArgs+=(--set-default DOTNET_ROOT ${dotnetSdk}/share/dotnet)
+    elif [ -x ${dotnetSdk}/dotnet ]; then
+      wrapperArgs+=(--set-default DOTNET_ROOT ${dotnetSdk})
+    else
+      echo "dotnetSdk: ${dotnetSdk} has no dotnet, at its top or in share/dotnet" >&2
+      exit 1
+    fi
+  '';
+  environmentArgs = lib.concatStringsSep " " (
+    lib.mapAttrsToList (
+      name: value: "--set-default ${lib.escapeShellArg name} ${lib.escapeShellArg (toString value)}"
+    ) environment
+  );
 
   # Loaded by name as the app runs (P/Invoke, dlopen): dlopen searches the RUNPATH of the file that calls it (libcoreclr,
   # .NET's native shims), so these go on every patched file's, never LD_LIBRARY_PATH, which every program Passenger starts
@@ -121,8 +148,10 @@ stdenv.mkDerivation {
     install -m755 libduckdb.so $lib/app/libduckdb.so
     printf '%s\n' ${lib.escapeShellArg packageManager} > $lib/app/package-manager
 
+    wrapperArgs=()
+    ${dotnetRoot}
     makeWrapper $lib/app/Passenger $out/bin/passenger-ide \
-      --suffix PATH : ${lib.makeBinPath [ git ]}
+      --suffix PATH : ${lib.makeBinPath [ git ]} ${environmentArgs} "''${wrapperArgs[@]}"
 
     install -Dm644 passenger/${app}.desktop $out/share/applications/${app}.desktop
     install -Dm644 passenger/${app}.png $out/share/icons/hicolor/256x256/apps/${app}.png
