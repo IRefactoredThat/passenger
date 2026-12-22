@@ -49,6 +49,18 @@ By default the file is a read-only link into the store, so it holds exactly what
 lasts until Passenger ends. With `mutableSettings = true` the file stays yours: each activation merges what you declared
 over it, and Settings keeps everything else.
 
+`themes` declares themes in Passenger's own format ([docs/themes.md](../docs/themes.md)), and `theme` names the one to wear:
+
+```nix
+programs.passenger = {
+  theme = "Catppuccin Mocha";
+  themes."Catppuccin Mocha".vscode = {
+    id = "Catppuccin.catppuccin-vsc";
+    theme = "Catppuccin Mocha";
+  };
+};
+```
+
 ## NixOS
 
 ```nix
