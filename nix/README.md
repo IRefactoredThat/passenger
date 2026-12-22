@@ -93,6 +93,6 @@ its PATH from your login shell.
 
 ## A new release
 
-`nix/sources.json` names the release and its sums. It is written only by `tools/package-managers.sh`; once a release is
-published, `release.yml`'s Nix job opens a pull request moving it to that release. Merge it; `nix flake update`
-moves nixpkgs whenever you like.
+`nix/sources.json` names the release and its sums, and is written only by `tools/package-managers.sh`. Once a week, and by
+hand, `.github/workflows/nix.yml` moves it to the latest published release and `flake.lock` to the newest nixpkgs, and
+commits both once the package builds.

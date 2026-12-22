@@ -4,8 +4,8 @@
 # and .SRCINFO) and the flake's sources (OUT/nix/sources.json) for the release's own files, by the names and sums the
 # release carries: nothing is built again. Homebrew's and WinGet's install the disk image and the installer, so that copy
 # updates itself; the AUR's and Nix's name in app/package-manager what updates them. The release workflow publishes them
-# (tools/package-pr.sh, the AUR by git, nix/sources.json by a pull request here); Homebrew's autobump follows each
-# release through the cask's livecheck once its tap has the cask.
+# (tools/package-pr.sh, the AUR by git), but the flake's, which nix.yml takes once a week; Homebrew's autobump follows
+# each release through the cask's livecheck once its tap has the cask.
 set -eu
 . "$(dirname "$0")/release-common.sh"
 [ $# = 3 ] || fail "usage: package-managers.sh VERSION SHA256SUMS OUT"

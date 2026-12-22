@@ -1,0 +1,58 @@
+# The flake brought up to date once a week, and by hand (Actions > Nix flake > Run workflow): nix/sources.json moved to
+# Passenger's latest published release by its own SHA256SUMS (tools/package-managers.sh) and flake.lock to the newest
+# nixpkgs, committed to the branch it runs on only once the package builds. It needs no secret, so a fork can run it.
+name: Nix flake
+
+on:
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+
+# Its token pushes the one commit, nothing more.
+permissions:
+  contents: write
+
+concurrency:
+  group: nix-flake
+
+jobs:
+  update:
+    name: Update
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+
+      - name: The latest release's sums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --repo Zaneris/passenger --json tagName --jq .tagName)
+          version=${tag#v}
+          gh release download "$tag" --repo Zaneris/passenger --pattern SHA256SUMS --dir "$RUNNER_TEMP/release"
+          tools/package-managers.sh "$version" "$RUNNER_TEMP/release/SHA256SUMS" "$RUNNER_TEMP/packages"
+          jq -e . "$RUNNER_TEMP/packages/nix/sources.json"
+          cp "$RUNNER_TEMP/packages/nix/sources.json" nix/sources.json
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: The newest nixpkgs
+        run: nix flake update
+
+      # A release or a nixpkgs the package doesn't build with fails here, and nothing is committed.
+      - name: The package builds
+        run: |
+          nix flake check --no-build
+          nix build --no-link --print-build-logs
+
+      - name: Commit
+        run: |
+          if git diff --quiet -- flake.lock nix/sources.json; then
+            echo "::notice title=Nix::Already up to date with Passenger $VERSION"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Nix: Passenger $VERSION, nixpkgs updated" -- flake.lock nix/sources.json
+          git push origin "HEAD:$GITHUB_REF"
