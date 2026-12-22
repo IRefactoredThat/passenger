@@ -16,9 +16,26 @@
         "type": "github"
       }
     },
+    "passenger-themes": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796384262,
+        "narHash": "sha256-UutXcWfdQAgEZO6Cp+eYVObtIvLGCYig/ihXVHDBfrU=",
+        "owner": "Zaneris",
+        "repo": "passenger-themes",
+        "rev": "7cdc69f3ce6228acf87e0cd68f1aa450c48c4a3b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Zaneris",
+        "repo": "passenger-themes",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "passenger-themes": "passenger-themes"
       }
     }
   },

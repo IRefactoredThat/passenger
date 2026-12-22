@@ -61,6 +61,9 @@ programs.passenger = {
 };
 ```
 
+`theme` also takes the ones Passenger offers by itself, such as `"Harbour"`, with nothing to declare. The flake's `lib.themes`
+lists their names and needs no `pkgs`, so an option of your own can be an enum of them.
+
 ## NixOS
 
 ```nix

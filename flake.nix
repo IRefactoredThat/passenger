@@ -1,10 +1,18 @@
 {
   description = "Passenger, an IDE for C# and .NET";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+
+    # Only for the names of its themes (nix/themes.nix).
+    passenger-themes = {
+      url = "github:Zaneris/passenger-themes";
+      flake = false;
+    };
+  };
 
   outputs =
-    { self, nixpkgs }:
+    { self, nixpkgs, ... }:
     let
       systems = [
         "x86_64-linux"
@@ -24,6 +32,9 @@
           program = nixpkgs.lib.getExe self.packages.${pkgs.stdenv.hostPlatform.system}.passenger-ide;
         };
       });
+
+      # The names programs.passenger.theme takes besides those declared, for an enum of one's own.
+      lib.themes = nixpkgs.lib.attrNames (import ./nix/themes.nix self);
 
       overlays.default = final: _prev: {
         passenger-ide = final.callPackage ./nix/package.nix { };

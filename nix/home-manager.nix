@@ -13,6 +13,7 @@ flake: {
 }: let
   cfg = config.programs.passenger;
   shared = import ./options.nix flake {inherit cfg lib pkgs;};
+  shipped = import ./themes.nix flake;
   json = pkgs.formats.json {};
   state = "${config.xdg.dataHome}/Passenger";
 
@@ -46,7 +47,10 @@ flake: {
   settings =
     lib.optionalAttrs (cfg.theme != null) {
       look = {
-        source = themeSource;
+        source =
+          if cfg.themes ? ${cfg.theme}
+          then themeSource
+          else shipped.${cfg.theme};
         name = cfg.theme;
       };
     }
@@ -132,8 +136,9 @@ in {
         default = null;
         example = "Square Dracula";
         description = ''
-          The name of the one of `themes` Passenger wears. Null leaves its own, or the one `settings.look` names, which
-          takes a theme from any other source.
+          The name of the theme Passenger wears: one of `themes`, or one Passenger offers by itself (Cubicle, Harbour,
+          Nocturne, …; the flake's `lib.themes` lists them), downloaded when first worn where it isn't carried. Null leaves
+          Passenger's own, or the one `settings.look` names, which takes a theme from any other source.
         '';
       };
 
@@ -151,8 +156,12 @@ in {
   config = lib.mkIf cfg.enable {
     assertions = [
       {
-        assertion = cfg.theme == null || cfg.themes ? ${cfg.theme};
-        message = "programs.passenger.theme is \"${toString cfg.theme}\", which programs.passenger.themes doesn't declare.";
+        assertion = cfg.theme == null || (shipped // cfg.themes) ? ${cfg.theme};
+        message = ''
+          programs.passenger.theme is "${toString cfg.theme}", which is none of:
+          ${lib.concatStringsSep ", " (lib.attrNames (shipped // cfg.themes))}.
+          Declare another in programs.passenger.themes, or name its source in settings.look.
+        '';
       }
     ];
 
