@@ -38,13 +38,21 @@
   webkitgtk_4_1,
   withHtmlPreview ? true,
   # The .NET SDK Passenger takes where the person names none: a nixpkgs dotnet-sdk, dotnetCorePackages.combinePackages of
-  # several, or an installation of one's own with workloads in it, its dotnet at its top or under share/dotnet; null
-  # leaves it to their own, on the PATH or DOTNET_ROOT. Never named dotnet-sdk: callPackage would fill that with nixpkgs'
-  # own default SDK, whatever the default here says.
+  # several, or an installation of one's own with workloads in it, its dotnet at its top or under share/dotnet; or a
+  # string, the absolute path of the folder holding a dotnet outside the store, which no build can look into; null leaves
+  # it to their own, on the PATH or DOTNET_ROOT. Never named dotnet-sdk: callPackage would fill that with nixpkgs' own
+  # default SDK, whatever the default here says.
   dotnetSdk ? null,
-  # Variables Passenger and what it runs take where the login shell sets none (ANDROID_HOME and JAVA_HOME for the Android
-  # workload, say).
+  # The Android SDK and the JDK the Android workload builds with, given as ANDROID_HOME and JAVA_HOME, each a package or a
+  # path as dotnetSdk is; null leaves them to the places the workload looks in. Never named jdk, which callPackage would
+  # fill with nixpkgs' own.
+  androidSdk ? null,
+  javaSdk ? null,
+  # Any other variables Passenger and what it runs take where the login shell sets none; one named here goes before what
+  # the three above give.
   environment ? { },
+  # Packages whose programs Passenger and what it runs find after those on the person's own PATH.
+  extraPackages ? [ ],
   # What the copy says updates it, in Passenger's About and where it would offer an update.
   packageManager ? "Nix",
 }:
@@ -57,19 +65,76 @@ let
   files = "https://github.com/Zaneris/passenger/releases/download/v${version}";
   app = "io.github.zaneris.passenger";
 
-  # Set only where unset: the login shell's variables replace those Passenger starts with (its PATH too), but one the shell
-  # doesn't set is kept. DOTNET_ROOT names the SDK's installation, the folder of its dotnet, which Passenger looks at
-  # before the PATH: share/dotnet in a nixpkgs SDK, the top of one built whole.
-  dotnetRoot = lib.optionalString (dotnetSdk != null) ''
-    if [ -x ${dotnetSdk}/share/dotnet/dotnet ]; then
-      wrapperArgs+=(--set-default DOTNET_ROOT ${dotnetSdk}/share/dotnet)
-    elif [ -x ${dotnetSdk}/dotnet ]; then
-      wrapperArgs+=(--set-default DOTNET_ROOT ${dotnetSdk})
+  # A variable naming the folder of an installation, set only where unset: the login shell's variables replace those
+  # Passenger starts with (its PATH too), but one the shell doesn't set is kept. A package's folder is the first of
+  # `folders` that has one of `holds`, looked for as this builds; a path outside the store, which no build can look into,
+  # is taken as given.
+  installation =
+    {
+      argument,
+      given,
+      variable,
+      folders,
+      holds,
+    }:
+    if given == null then
+      ""
+    else if !(lib.isDerivation given || lib.isStorePath given) then
+      "wrapperArgs+=(--set-default ${variable} ${lib.escapeShellArg given})"
     else
-      echo "dotnetSdk: ${dotnetSdk} has no dotnet, at its top or in share/dotnet" >&2
-      exit 1
-    fi
-  '';
+      ''
+        found=
+        for held in ${
+          lib.escapeShellArgs (lib.concatMap (folder: map (file: "${given}/${folder}|${file}") holds) folders)
+        }; do
+          if [ -z "$found" ] && [ -e "''${held%%|*}/''${held#*|}" ]; then
+            found=$(realpath -s "''${held%%|*}")
+          fi
+        done
+        if [ -z "$found" ]; then
+          echo "${argument}: ${given} has no ${lib.concatStringsSep " or " holds}, in ${lib.concatStringsSep ", " folders}" >&2
+          exit 1
+        fi
+        wrapperArgs+=(--set-default ${variable} "$found")
+      '';
+  installations = lib.concatMapStringsSep "\n" installation [
+    {
+      argument = "dotnetSdk";
+      given = dotnetSdk;
+      variable = "DOTNET_ROOT";
+      folders = [
+        "share/dotnet"
+        "."
+      ];
+      holds = [ "dotnet" ];
+    }
+    {
+      argument = "androidSdk";
+      given = androidSdk;
+      variable = "ANDROID_HOME";
+      folders = [
+        "libexec/android-sdk"
+        "share/android-sdk"
+        "."
+      ];
+      holds = [
+        "platforms"
+        "platform-tools"
+        "cmdline-tools"
+      ];
+    }
+    {
+      argument = "javaSdk";
+      given = javaSdk;
+      variable = "JAVA_HOME";
+      folders = [
+        "lib/openjdk"
+        "."
+      ];
+      holds = [ "bin/javac" ];
+    }
+  ];
+  programs = lib.makeBinPath ([ git ] ++ extraPackages);
   environmentArgs = lib.concatStringsSep " " (
     lib.mapAttrsToList (
       name: value: "--set-default ${lib.escapeShellArg name} ${lib.escapeShellArg (toString value)}"
@@ -149,9 +214,9 @@ stdenv.mkDerivation {
     printf '%s\n' ${lib.escapeShellArg packageManager} > $lib/app/package-manager
 
     wrapperArgs=()
-    ${dotnetRoot}
+    ${installations}
     makeWrapper $lib/app/Passenger $out/bin/passenger-ide \
-      --suffix PATH : ${lib.makeBinPath [ git ]} ${environmentArgs} "''${wrapperArgs[@]}"
+      --suffix PATH : ${programs} ${environmentArgs} "''${wrapperArgs[@]}"
 
     install -Dm644 passenger/${app}.desktop $out/share/applications/${app}.desktop
     install -Dm644 passenger/${app}.png $out/share/icons/hicolor/256x256/apps/${app}.png
