@@ -1,13 +1,13 @@
 {
-  "version": "0.5.8",
+  "version": "0.5.9",
   "x86_64-linux": {
     "rid": "linux-x64",
-    "app": "c020014f8e1c684332acfad1936bb2dc884d2b189ab2fb13a4e7f810041770b2",
+    "app": "d29292cec6cf5133257dbf556e124cea184cf8a7b524b1bbe390c3f85e35b43c",
     "duckdb": "c35a032f789582ec8241be616cb26b3dfc511a5e7bacb2d6615ce146f9a91ffc"
   },
   "aarch64-linux": {
     "rid": "linux-arm64",
-    "app": "1324855737e819f1be5e6a121395327b5d563eba6c73db17580af849eb7b6384",
+    "app": "3ba1b8b87da3d3d5c146c3aec012e5cc2dfc22d6d2be40984af0d130dfca1f38",
     "duckdb": "d1c1e89826349420728a4a1b34f63e09d5fc7f1bdc7da6f0d48a7fe1f70b78e2"
   }
 }
