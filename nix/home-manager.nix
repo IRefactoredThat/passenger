@@ -151,6 +151,20 @@ in {
         '';
         description = "Vim mode's mappings, written as the vimrc in Passenger's state folder.";
       };
+
+      claudeCode.enable = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        example = true;
+        description = ''
+          Whether Claude Code is given Passenger's tools (its MCP server, `passenger-ide --mcp-attach`) in every folder,
+          working through the window open there. It goes through Home Manager's `programs.claude-code`, which this turns on
+          and which installs the `claude` command: nixpkgs' package, which is unfree, unless `programs.claude-code.package`
+          names another. Set `programs.claude-code.package` to null to keep a Claude Code installed some other way.
+
+          Passenger still asks before it lets an agent in; `settings.mcpServer = true` lets every agent in without asking.
+        '';
+      };
     };
 
   config = lib.mkIf cfg.enable {
@@ -166,6 +180,16 @@ in {
     ];
 
     home.packages = [shared.package];
+
+    # Named by the package these options make and linked anew by each generation, so it is always the one installed.
+    # Passenger's own Connect would write the store's path into ~/.claude.json, where it goes stale.
+    programs.claude-code = lib.mkIf cfg.claudeCode.enable {
+      enable = lib.mkDefault true;
+      mcpServers.passenger = {
+        command = lib.getExe shared.package;
+        args = ["--mcp-attach"];
+      };
+    };
 
     xdg.dataFile = {
       "Passenger/settings.json" = lib.mkIf (settings != {} && !cfg.mutableSettings) {

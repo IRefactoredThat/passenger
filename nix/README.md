@@ -64,6 +64,28 @@ programs.passenger = {
 `theme` also takes the ones Passenger offers by itself, such as `"Harbour"`, with nothing to declare. The flake's `lib.themes`
 lists their names and needs no `pkgs`, so an option of your own can be an enum of them.
 
+### Claude Code
+
+`claudeCode.enable` gives Claude Code Passenger's tools in every folder, through Home Manager's own `programs.claude-code`,
+which it turns on and which installs the `claude` command:
+
+```nix
+programs.passenger = {
+  enable = true;
+  claudeCode.enable = true;
+};
+```
+
+nixpkgs' Claude Code is unfree: allow it (`nixpkgs.config.allowUnfreePredicate`, or `allowUnfree`), or give another
+package as `programs.claude-code.package`; null there installs none, for a `claude` you have some other way. Start a new
+Claude Code session after activating, and `/mcp` lists Passenger.
+
+Passenger asks before it lets an agent in. While `settings.json` is a read-only link, its answer Always for this folder
+lasts only until Passenger ends; `settings.mcpServer = true` lets every agent in, everywhere, without asking.
+
+Settings | Agents reads Claude Code's own files, not Home Manager's, so it may still offer to connect Claude Code: leave
+that, as it would add Passenger a second time, by a store path that goes stale.
+
 ## NixOS
 
 ```nix
